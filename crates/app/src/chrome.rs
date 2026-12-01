@@ -17,7 +17,11 @@ impl App {
         let key = self.windows[wi].key;
         egui::Panel::top(Id::new(("top", key)))
             .exact_size(theme::TOP_H)
-            .frame(Frame::NONE.fill(BG2).inner_margin(Margin::symmetric(10, 0)))
+            // No left margin: the pane tab sits flush with the window edge.
+            .frame(Frame::NONE.fill(BG2).inner_margin(Margin {
+                right: 10,
+                ..Margin::ZERO
+            }))
             .show(ui, |ui| self.top_bar(ui, wi));
         egui::Panel::bottom(Id::new(("status", key)))
             .exact_size(theme::STATUS_H)
@@ -30,12 +34,10 @@ impl App {
         let bar = ui.max_rect();
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            theme::logo(ui, 18.0).on_hover_text(format!("SplitView {}", theme::VERSION));
-            ui.add_space(14.0);
-
             // The focused pane, like the active host tab in SecureWire.
             let w = &self.windows[wi];
             if w.detached_from.is_some() {
+                ui.add_space(10.0);
                 w::badge(ui, "detached", INFO, INFO_DIM);
                 ui.add_space(8.0);
             }
@@ -398,7 +400,9 @@ impl App {
         let now = crate::claude::unix_now();
         ui.interact(area, Id::new(("claude-usage", wi)), Sense::hover())
             .on_hover_ui(|ui| {
+                // The right-aligned values would stretch it to egui's tooltip width.
                 ui.set_min_width(250.0);
+                ui.set_max_width(270.0);
                 let row = |ui: &mut Ui, k: &str, v: String| {
                     ui.horizontal(|ui| {
                         ui.label(w::dim(k));

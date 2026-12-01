@@ -1,7 +1,7 @@
 {
-    "version":  "0.6.0",
-    "url":  "https://github.com/ismailian/SplitView/releases/download/v0.6.0/SplitView_0.6.0_x64-setup.exe",
-    "size":  5901631,
-    "sha256":  "d4f9c229034c7e487870c1b14102b9dba981eaf3f112ac3f4b23ff601bdcda18",
-    "changelog":  "- New: MCP server (Settings \u003e MCP, off by default). Lets an AI agent such as Claude Code list, open, close and read panes, run commands, and brainstorm on the scratchpad. Local only, behind a token.\n- New: Start in folder (Settings \u003e Shell): where SplitView opens its first pane. Type it or pick it with Browse.\n- Fixed: wide characters (CJK) read back with extra spaces.\n- Removed: remote control (phone pairing)."
+    "version":  "0.6.1",
+    "url":  "https://github.com/ismailian/SplitView/releases/download/v0.6.1/SplitView_0.6.1_x64-setup.exe",
+    "size":  5901416,
+    "sha256":  "843f73cf1790ce43d14fccb6ef9fa38bd55e4dca5302173e83df6502d2a5d5ae",
+    "changelog":  "- Full screen mode: prefix f (also in the command palette)\n- Pane titles fall back to the shell name when a program clears its title\n- Cleaner top bar: no logo, pane tab flush with the window edge\n- Narrower Claude usage tooltip"
 }

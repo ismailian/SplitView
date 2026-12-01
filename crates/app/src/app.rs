@@ -46,7 +46,8 @@ impl Pane {
     /// (`C:\Program Files\Git\bin\bash.exe`); that says less than "Git Bash".
     pub fn title(&self) -> String {
         match self.title.lock().as_deref() {
-            Some(t) if !is_program_path(t) => t.to_owned(),
+            // A program that clears its title on exit sends an empty one.
+            Some(t) if !t.trim().is_empty() && !is_program_path(t) => t.to_owned(),
             _ => self.shell.clone(),
         }
     }
@@ -625,6 +626,11 @@ impl App {
                 w.focus = Focus::Terminal;
             }
             "toggle_zoom" => w.layout = w.layout.toggle_zoom(),
+            "toggle_fullscreen" => {
+                let (ctx, vp) = (&self.egui_ctx, self.windows[wi].viewport);
+                let on = ctx.input_for(vp, |i| i.viewport().fullscreen.unwrap_or(false));
+                ctx.send_viewport_cmd_to(vp, egui::ViewportCommand::Fullscreen(!on));
+            }
             "close_pane" => {
                 if let Some(f) = w.layout.focused {
                     let key = w.key;

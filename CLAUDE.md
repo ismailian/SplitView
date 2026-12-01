@@ -304,6 +304,7 @@ when there is a selection, else sends `^C`.
 | Move/swap | `Shift+h/j/k/l`, `Shift+arrows` | `move_*` |
 | Resize | `Ctrl+h/j/k/l` | `resize_*` |
 | Zoom | `z` | `toggle_zoom` |
+| Full screen (window) | `f` | `toggle_fullscreen` |
 | Close (confirms) | `x` | `close_pane` |
 | Detach / new window | `d` / `n` | `detach_pane` / `new_window` |
 | Background / list | `b` / `Shift+b` | `background_pane` / `show_background` |
