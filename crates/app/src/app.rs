@@ -626,6 +626,8 @@ impl App {
                 w.focus = Focus::Terminal;
             }
             "toggle_zoom" => w.layout = w.layout.toggle_zoom(),
+            "extend_pane" => w.layout = w.layout.extend_focused(),
+            "shrink_pane" => w.layout = w.layout.shrink_focused(),
             "toggle_fullscreen" => {
                 let (ctx, vp) = (&self.egui_ctx, self.windows[wi].viewport);
                 let on = ctx.input_for(vp, |i| i.viewport().fullscreen.unwrap_or(false));

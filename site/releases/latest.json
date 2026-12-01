@@ -1,7 +1,7 @@
 {
-    "version":  "0.6.1",
-    "url":  "https://github.com/ismailian/SplitView/releases/download/v0.6.1/SplitView_0.6.1_x64-setup.exe",
-    "size":  5901416,
-    "sha256":  "843f73cf1790ce43d14fccb6ef9fa38bd55e4dca5302173e83df6502d2a5d5ae",
-    "changelog":  "- Full screen mode: prefix f (also in the command palette)\n- Pane titles fall back to the shell name when a program clears its title\n- Cleaner top bar: no logo, pane tab flush with the window edge\n- Narrower Claude usage tooltip"
+    "version":  "0.7.0",
+    "url":  "https://github.com/ismailian/SplitView/releases/download/v0.7.0/SplitView_0.7.0_x64-setup.exe",
+    "size":  5902490,
+    "sha256":  "b8b93cfa1284dad142d9b9ae54f21b5c340ea858662ed4a0688b763432d6b052",
+    "changelog":  "- Extend a pane across its neighbours: prefix ] (prefix [ shrinks it back), so a split can run under or beside several panes"
 }

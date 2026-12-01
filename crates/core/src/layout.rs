@@ -333,6 +333,91 @@ impl Layout {
         self.clone()
     }
 
+    /// Let the focused pane span one level more: take it out of its split and
+    /// split the enclosing node around it instead (same orientation, side and
+    /// ratio). `[1 | [2 / 3]]` with 3 focused becomes `[[1 | 2] / 3]`: 3 now
+    /// runs under both. No-op at the top level.
+    pub fn extend_focused(&self) -> Layout {
+        let (Some(root), Some(f)) = (&self.root, self.focused) else {
+            return self.clone();
+        };
+        let Some(path) = path_to_leaf(root, f).filter(|p| p.len() >= 2) else {
+            return self.clone();
+        };
+        let Some((side, parent)) = path.split_last() else {
+            return self.clone();
+        };
+        let Some(&Node::Split {
+            orientation, ratio, ..
+        }) = node_at_path(Some(root), parent)
+        else {
+            return self.clone();
+        };
+        let Some(mut new_root) = remove_at_path(root, &path) else {
+            return self.clone();
+        };
+        // The sibling took the parent's place, so the grandparent path still holds.
+        if let Some(target) = node_at_path_mut(&mut new_root, &parent[..parent.len() - 1]) {
+            let rest = std::mem::replace(target, Node::Leaf(f));
+            *target = wrap(orientation, ratio, rest, Node::Leaf(f), *side);
+        }
+        Layout {
+            root: Some(new_root),
+            ..self.clone()
+        }
+    }
+
+    /// Inverse of [`Layout::extend_focused`]: move the focused pane into its
+    /// sibling split, beside the sibling's child on the pane's side.
+    /// `[[1 | 2] / 3]` with 3 focused becomes `[1 | [2 / 3]]`.
+    pub fn shrink_focused(&self) -> Layout {
+        let (Some(root), Some(f)) = (&self.root, self.focused) else {
+            return self.clone();
+        };
+        let Some(path) = path_to_leaf(root, f) else {
+            return self.clone();
+        };
+        let Some((&side, parent)) = path.split_last() else {
+            return self.clone();
+        };
+        let Some(Node::Split {
+            orientation,
+            ratio,
+            first,
+            second,
+        }) = node_at_path(Some(root), parent)
+        else {
+            return self.clone();
+        };
+        let sibling = if side == 0 { second } else { first };
+        let Node::Split {
+            orientation: so,
+            ratio: sr,
+            first: sf,
+            second: ss,
+        } = &**sibling
+        else {
+            return self.clone(); // sibling is a single pane: nothing to shrink into
+        };
+        let (mut sf, mut ss) = ((**sf).clone(), (**ss).clone());
+        let near = if side == 0 { &mut sf } else { &mut ss };
+        let c = std::mem::replace(near, Node::Leaf(f));
+        *near = wrap(*orientation, *ratio, c, Node::Leaf(f), side);
+        let mut new_root = root.clone();
+        if let Some(target) = node_at_path_mut(&mut new_root, parent) {
+            *target = Node::Split {
+                orientation: *so,
+                ratio: *sr,
+                first: Box::new(sf),
+                second: Box::new(ss),
+            };
+        }
+        Layout {
+            root: Some(new_root),
+            ..self.clone()
+        }
+    }
+
     /// Set the ratio of the split at `path`. No-op if it isn't a split.
     pub fn set_ratio(&self, path: &[u8], ratio: f32) -> Layout {
         let Some(root) = &self.root else {
@@ -459,6 +544,21 @@ fn map_leaf(n: &Node, id: PaneId, f: &dyn Fn(Node) -> Node) -> Node {
             first: Box::new(map_leaf(first, id, f)),
             second: Box::new(map_leaf(second, id, f)),
         },
+    }
+}
+
+/// A split of `rest` and `leaf`, with `leaf` on `side` (0 = first).
+fn wrap(orientation: Orientation, ratio: f32, rest: Node, leaf: Node, side: u8) -> Node {
+    let (first, second) = if side == 0 {
+        (leaf, rest)
+    } else {
+        (rest, leaf)
+    };
+    Node::Split {
+        orientation,
+        ratio,
+        first: Box::new(first),
+        second: Box::new(second),
     }
 }
 
@@ -726,6 +826,26 @@ mod tests {
         let area: f32 = l.rects().iter().map(|(_, r)| r.w * r.h).sum();
         assert!((area - 1.0).abs() < 1e-5);
         assert_eq!(l.splits().len(), 2);
+    }
+
+    #[test]
+    fn extend_and_shrink_are_inverse() {
+        let l = three(); // [1 | [2 / 3]], 3 focused
+        let e = l.extend_focused();
+        assert_invariants(&e);
+        let Some(Node::Split {
+            orientation,
+            second,
+            ..
+        }) = &e.root
+        else {
+            panic!()
+        };
+        assert_eq!(*orientation, Orientation::Column);
+        assert_eq!(**second, Node::Leaf(3));
+        assert_eq!(e.extend_focused(), e); // already top level
+        assert_eq!(e.shrink_focused(), l);
+        assert_eq!(Layout::single(1).shrink_focused(), Layout::single(1));
     }
 
     #[test]
