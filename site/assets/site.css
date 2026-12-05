@@ -230,7 +230,8 @@ section { padding: clamp(72px, 10vw, 128px) 0 0; }
 .feature + .feature { margin-top: clamp(72px, 9vw, 120px); }
 .feature-copy p { color: var(--tx1); }
 .feature-copy .keys-inline { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: .9rem; color: var(--tx2); }
-.feature figure { margin: 0; }
+/* The frame hugs its image: a crop narrower than the column stays centered, no empty strip. */
+.feature figure { margin: 0; justify-self: center; }
 .shot { border: 1px solid var(--line2); border-radius: 10px; overflow: hidden; background: var(--bg1); box-shadow: 0 30px 70px -35px rgb(0 0 0 / .9); }
 /* Dialog crops carry their own border. */
 .shot.flat { border: 0; border-radius: 8px; background: none; box-shadow: 0 30px 80px -30px rgb(0 0 0 / .95), 0 0 0 1px var(--line); }
