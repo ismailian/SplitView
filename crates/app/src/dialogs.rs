@@ -35,6 +35,10 @@ pub enum Modal {
     Background {
         sel: usize,
     },
+    /// Processes started from SplitView, orphans first.
+    Processes {
+        sel: usize,
+    },
     ConfirmClose(PaneId),
     ConfirmQuit(usize),
     ConfirmCloseWindow,
@@ -300,6 +304,7 @@ impl App {
                 self.picker(ctx, wi, *mode, sel, message.clone())
             }
             Modal::Background { sel } => self.background_picker(ctx, wi, sel),
+            Modal::Processes { sel } => self.processes(ctx, sel),
             Modal::ConfirmClose(id) => {
                 let id = *id;
                 match confirm(
@@ -632,6 +637,92 @@ impl App {
         if let Some(i) = restore {
             self.restore_background(wi, index_of(i));
             return false;
+        }
+        !close
+    }
+
+    fn processes(&mut self, ctx: &egui::Context, sel: &mut usize) -> bool {
+        const EVERY: std::time::Duration = std::time::Duration::from_secs(2);
+        // Live while open: one off-thread snapshot every 2 s, never a loop.
+        if self.procs_asked.is_none_or(|t| t.elapsed() >= EVERY) {
+            self.procs_asked = Some(Instant::now());
+            self.hub.refresh_procs(None);
+        }
+        ctx.request_repaint_after(EVERY);
+        let rows: Vec<(u32, String, String, bool)> = self
+            .procs
+            .iter()
+            .flatten()
+            .map(|r| {
+                let title = |id| self.panes.get(&id).map(|p| p.title());
+                let owner = match (r.pane, r.orphan) {
+                    (Some(id), false) => format!("pane {id} · {}", title(id).unwrap_or_default()),
+                    (Some(id), true) => format!("orphaned · pane {id} is closed"),
+                    (None, _) => "started by SplitView itself (Explorer, …)".into(),
+                };
+                (r.pid, r.name.clone(), owner, r.orphan)
+            })
+            .collect();
+        let n = rows.len();
+        *sel = (*sel).min(n.saturating_sub(1));
+        let (keys, _) = crate::keys::take_all(ctx);
+        let mut kill = None;
+        let mut close = false;
+        for (k, _) in keys {
+            match k {
+                Key::J | Key::ArrowDown => *sel = (*sel + 1).min(n.saturating_sub(1)),
+                Key::K | Key::ArrowUp => *sel = sel.saturating_sub(1),
+                Key::X | Key::Delete => kill = rows.get(*sel).map(|r| r.0),
+                Key::R => self.procs_asked = None,
+                Key::Escape | Key::Q => close = true,
+                _ => {}
+            }
+        }
+        dialog(ctx, "processes", 600.0, |ui| {
+            title_row(ui, ph::CPU, "Processes started from SplitView");
+            ui.add_space(4.0);
+            if self.procs.is_none() {
+                list_row(ui, false, 40.0, |ui| {
+                    ui.label(w::faint("Listing…"));
+                });
+            } else if rows.is_empty() {
+                list_row(ui, false, 40.0, |ui| {
+                    ui.label(w::faint("Nothing running besides the panes' shells."));
+                });
+            }
+            egui::ScrollArea::vertical()
+                .max_height(420.0)
+                .show(ui, |ui| {
+                    for (i, (pid, name, owner, orphan)) in rows.iter().enumerate() {
+                        let resp = list_row(ui, i == *sel, 40.0, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(name).color(TX0).size(13.0));
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    ui.label(w::faint(format!("pid {pid}")));
+                                });
+                            });
+                            let c = if *orphan { WARN } else { TX2 };
+                            ui.label(RichText::new(owner).size(11.0).color(c));
+                        });
+                        if resp.clicked() {
+                            *sel = i;
+                        }
+                    }
+                });
+            ui.add_space(4.0);
+            footer_hints(
+                ui,
+                &[
+                    ("j/k", "move"),
+                    ("x", "kill"),
+                    ("r", "refresh"),
+                    ("Esc", "close"),
+                ],
+            );
+        });
+        if let Some(pid) = kill {
+            self.procs_asked = Some(Instant::now());
+            self.hub.refresh_procs(Some(pid));
         }
         !close
     }

@@ -152,7 +152,8 @@ splitview/
 │       ├── main.rs            ← args (--version, --shot), NativeOptions
 │       ├── app.rs             ← App, Workspace, Pane; events; run_action; windows
 │       ├── hub.rs             ← PTY registry + threads, UiEvent
-│       ├── mcp.rs             ← MCP server (HTTP, JSON-RPC, tools) (§21)
+│       ├── mcp.rs             ← MCP server (HTTP, JSON-RPC, tools, routing) (§21)
+│       ├── procs.rs           ← process tracking (jobs / sessions), caller lookup
 │       ├── keys.rs            ← egui key → chord, input routing (keymap first)
 │       ├── panes.rs           ← split area: rects, dividers, title strips, views
 │       ├── chrome.rs          ← top bar, status bar, side-panel hosting, edge drag
@@ -309,6 +310,7 @@ when there is a selection, else sends `^C`.
 | Close (confirms) | `x` | `close_pane` |
 | Detach / new window | `d` / `n` | `detach_pane` / `new_window` |
 | Background / list | `b` / `Shift+b` | `background_pane` / `show_background` |
+| Processes started from SplitView | `t` | `show_processes` |
 | Explorer / Editor / Scratchpad | `e` / `Shift+e` / `w` | `toggle_sidebar` / `toggle_editor` / `toggle_scratchpad` |
 | Settings / shell picker | `,` / `p` | `open_settings` / `pick_shell` |
 | Palette / reload config | `Shift+p` / `r` | `command_palette` / `reload_config` |
@@ -384,7 +386,7 @@ means it finished), `prompts`, `resize` (PTY), `close`, `close_all`, `terminal`,
 
 `UiEvent`: `Exit`, `Cwd`, `AppCommand`, `FsChanged`, `Listing`, `Git`, `FilePicked`,
 `Claude`, `Mcp(Call)` (a tool call the UI answers on its reply channel),
-`UpdateAvailable`, `UpdateFailed`.
+`UpdateAvailable`, `UpdateFailed`, `Procs` (the Processes dialog's list).
 
 Terminal bytes are **bytes** end to end (`&[u8]`), never round-tripped through
 `String`.
@@ -547,6 +549,11 @@ all follow it.
 - **A minimized window runs no `ui` pass.** Anything an agent waits on must be
   handled from `App::logic` (events are drained there), or MCP calls time out
   while SplitView is minimized.
+- **Jobs must not allow breakaway.** msys (Cygwin) breaks every child away
+  from a job that permits it, and nothing under Git Bash would be tracked
+  (`procs.rs`). Closing a pane closes its pseudo-console, which ends the
+  processes attached to it; the orphans the Processes dialog shows are the
+  detached ones (`start`, GUI programs, servers).
 - **"Command finished" = the prompt came back** (OSC 7 count reaches the
   `type_line` target). A fresh shell hasn't drawn its first prompt yet; the
   target accounts for it. Shells without the injected hook never report one, so
@@ -564,6 +571,14 @@ agent (Claude Code or any MCP client) can drive SplitView. Settings → MCP turn
 it on, picks the port (default 7690) and shows the `claude mcp add --scope user --transport
 http splitview http://127.0.0.1:<port>/mcp --header "Authorization: Bearer …"`
 line to copy. A status-bar item shows while it runs.
+
+**Several SplitViews, one registered port.** Every instance listens on a
+private loopback port, recorded in `<config dir>/mcp-instances/<pid>`; the one
+holding the shared port finds the calling process from the TCP connection
+(`procs::tcp_owner`), asks which instance's job holds it (`Local\SplitView-<pid>`;
+parent chains on Unix) and forwards the raw request there. The others retry the
+shared port every 2 s, so it survives the first instance quitting. Never make
+users re-register per instance.
 
 Transport: Streamable HTTP, JSON responses only (no SSE stream: GET/DELETE are
 405), one JSON-RPC message per POST, `Connection: close`. Plain std threads.

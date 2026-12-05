@@ -109,6 +109,10 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                 let first = if scene == "background" {
                     // Something worth backgrounding: a dev server that keeps running.
                     "clear; echo 'VITE v6.0.3  ready in 312 ms'; echo '  Local:   http://localhost:5173/'; sleep 3600\r"
+                } else if scene == "processes" {
+                    // Detached from the console, so it outlives its pane (closed
+                    // next step): an orphan to list.
+                    "powershell -c \"Start-Process -WindowStyle Hidden ping -ArgumentList '-n','600','127.0.0.1'\"\r"
                 } else {
                     "clear; git --no-pager log --oneline --graph --decorate -n 12 --color=always\r"
                 };
@@ -154,6 +158,11 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                 "background" => {
                     app.run_action(0, "background_pane");
                     app.modal = Some((key, Modal::Background { sel: 0 }));
+                }
+                "processes" => {
+                    let first = app.windows[0].layout.leaves()[0];
+                    app.close_pane(first);
+                    app.run_action(0, "show_processes");
                 }
                 "zoom" => app.run_action(0, "toggle_zoom"),
                 "scratch" => {

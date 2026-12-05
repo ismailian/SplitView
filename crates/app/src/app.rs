@@ -118,6 +118,10 @@ pub struct App {
     pub mcp: Option<crate::mcp::Server>,
     pub mcp_error: Option<String>,
     pub toast: Option<Toast>,
+    /// The Processes dialog's list (`None` until the first answer) and when
+    /// it was last asked for.
+    pub procs: Option<Vec<crate::procs::Row>>,
+    pub procs_asked: Option<Instant>,
     /// A release the update checker found, shown once no other modal is open.
     pending_update: Option<Box<sv_core::update::Release>>,
     /// No shell could be started at all: say so instead of an empty window.
@@ -157,6 +161,8 @@ impl App {
             font_size,
             profiles: profiles::detect(),
             modal: None,
+            procs: None,
+            procs_asked: None,
             mcp: None,
             mcp_error: None,
             toast: None,
@@ -524,7 +530,10 @@ impl App {
             return;
         }
         self.mcp = None; // frees the port before binding it again
-        match crate::mcp::Server::start(self.hub.clone(), m.port, m.token.clone()) {
+        // Beside settings.json, so it follows SPLITVIEW_CONFIG_DIR.
+        let instances = self.settings_path.with_file_name("mcp-instances");
+        match crate::mcp::Server::start(self.hub.clone(), m.port, m.token.clone(), Some(instances))
+        {
             Ok(s) => {
                 self.mcp = Some(s);
                 self.mcp_error = None;
@@ -647,6 +656,13 @@ impl App {
                 } else {
                     self.modal = Some((key, Modal::Background { sel: 0 }));
                 }
+            }
+            "show_processes" => {
+                let key = w.key;
+                self.procs = None;
+                self.procs_asked = Some(Instant::now());
+                self.hub.refresh_procs(None);
+                self.modal = Some((key, Modal::Processes { sel: 0 }));
             }
             "detach_pane" => self.detach(wi),
             "reattach_pane" => self.reattach(wi),
@@ -897,6 +913,7 @@ impl App {
                 UiEvent::Claude(u) => self.claude = *u,
                 UiEvent::UpdateAvailable(r) => self.pending_update = Some(r),
                 UiEvent::UpdateFailed(e) => self.toast(format!("Update failed: {e}"), true),
+                UiEvent::Procs(rows) => self.procs = Some(rows),
             }
         }
         if self.modal.is_none()

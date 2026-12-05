@@ -49,44 +49,84 @@ pub struct Call {
 }
 
 /// A running server; dropping it stops it (and frees the port before returning).
+///
+/// Every SplitView runs one, but only one process can hold the port agents are
+/// registered with. So each server also listens on a private loopback port,
+/// written to `<instances>/<pid>`; whichever holds the shared port looks up the
+/// calling process (from the TCP connection), walks its parents, and forwards
+/// the request to the SplitView it runs in. The others keep trying to take the
+/// shared port over, so it survives the first SplitView quitting.
 pub struct Server {
     pub port: u16,
     pub token: String,
-    addr: SocketAddr,
+    private: SocketAddr,
+    /// Set while this process holds the shared port.
+    holding: Arc<AtomicBool>,
+    registered: Option<std::path::PathBuf>,
     stop: Arc<AtomicBool>,
-    thread: Option<JoinHandle<()>>,
+    threads: Vec<JoinHandle<()>>,
 }
 
+/// How often a SplitView not holding the shared port tries to take it.
+const TAKEOVER: Duration = Duration::from_secs(2);
+
 impl Server {
-    pub fn start(hub: Arc<Hub>, port: u16, token: String) -> std::io::Result<Self> {
-        let listener = TcpListener::bind(("127.0.0.1", port))?;
-        let addr = listener.local_addr()?;
+    /// `instances`: the shared directory of running servers; `None` serves
+    /// every request here (tests).
+    pub fn start(
+        hub: Arc<Hub>,
+        port: u16,
+        token: String,
+        instances: Option<std::path::PathBuf>,
+    ) -> std::io::Result<Self> {
+        let private = TcpListener::bind(("127.0.0.1", 0))?;
+        let private_addr = private.local_addr()?;
+        let registered = instances.as_ref().and_then(|dir| {
+            let f = dir.join(std::process::id().to_string());
+            std::fs::create_dir_all(dir).ok()?;
+            std::fs::write(&f, private_addr.port().to_string()).ok()?;
+            Some(f)
+        });
+        let shared = TcpListener::bind(("127.0.0.1", port));
+        let bound = shared.as_ref().ok().and_then(|l| l.local_addr().ok());
         let stop = Arc::new(AtomicBool::new(false));
-        let thread = {
-            let (stop, token) = (stop.clone(), token.clone());
+        let holding = Arc::new(AtomicBool::new(bound.is_some()));
+        let mut threads = vec![accept(private, &hub, &token, &stop, None)?];
+        let mut shared = shared.ok();
+        let (hub2, token2, stop2, holding2) =
+            (hub.clone(), token.clone(), stop.clone(), holding.clone());
+        threads.push(
             thread::Builder::new()
                 .name("sv-mcp".into())
                 .spawn(move || {
-                    for stream in listener.incoming() {
-                        if stop.load(Ordering::Relaxed) {
+                    loop {
+                        if let Some(l) = shared.take() {
+                            if stop2.load(Ordering::Relaxed) {
+                                break;
+                            }
+                            holding2.store(true, Ordering::Relaxed);
+                            run(l, &hub2, &token2, &stop2, instances.as_deref());
+                            holding2.store(false, Ordering::Relaxed);
+                        }
+                        if stop2.load(Ordering::Relaxed) {
                             break;
                         }
-                        let Ok(stream) = stream else { continue };
-                        let (hub, token) = (hub.clone(), token.clone());
-                        let _ = thread::Builder::new()
-                            .name("sv-mcp-req".into())
-                            .spawn(move || {
-                                let _ = serve(stream, &hub, &token);
-                            });
+                        thread::sleep(TAKEOVER);
+                        if stop2.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        shared = TcpListener::bind(("127.0.0.1", port)).ok();
                     }
-                })?
-        };
+                })?,
+        );
         Ok(Self {
-            port: addr.port(),
+            port: bound.map_or(port, |a| a.port()),
             token,
-            addr,
+            private: private_addr,
+            holding,
+            registered,
             stop,
-            thread: Some(thread),
+            threads,
         })
     }
 
@@ -95,16 +135,110 @@ impl Server {
     }
 }
 
+/// Start an accept loop on its own thread.
+fn accept(
+    l: TcpListener,
+    hub: &Arc<Hub>,
+    token: &str,
+    stop: &Arc<AtomicBool>,
+    instances: Option<std::path::PathBuf>,
+) -> std::io::Result<JoinHandle<()>> {
+    let (hub, token, stop) = (hub.clone(), token.to_owned(), stop.clone());
+    thread::Builder::new()
+        .name("sv-mcp".into())
+        .spawn(move || run(l, &hub, &token, &stop, instances.as_deref()))
+}
+
+/// Serve connections until `stop` (checked after each accept).
+fn run(
+    l: TcpListener,
+    hub: &Arc<Hub>,
+    token: &str,
+    stop: &AtomicBool,
+    instances: Option<&std::path::Path>,
+) {
+    for stream in l.incoming() {
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
+        let Ok(stream) = stream else { continue };
+        let (hub, token) = (hub.clone(), token.to_owned());
+        let instances = instances.map(|p| p.to_owned());
+        let _ = thread::Builder::new()
+            .name("sv-mcp-req".into())
+            .spawn(move || {
+                let _ = serve(stream, &hub, &token, instances.as_deref());
+            });
+    }
+}
+
 impl Drop for Server {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
-        // Wake the blocking accept; join only if that worked, never hang.
-        if TcpStream::connect_timeout(&self.addr, Duration::from_millis(500)).is_ok()
-            && let Some(t) = self.thread.take()
+        if let Some(f) = &self.registered {
+            let _ = std::fs::remove_file(f);
+        }
+        // Wake the blocking accepts; join only if that worked, never hang.
+        let wake =
+            |a: SocketAddr| TcpStream::connect_timeout(&a, Duration::from_millis(500)).is_ok();
+        let private_woken = wake(self.private);
+        let shared: SocketAddr = ([127, 0, 0, 1], self.port).into();
+        let holding = self.holding.load(Ordering::Relaxed) && wake(shared);
+        let mut threads = self.threads.drain(..);
+        if let Some(t) = threads.next()
+            && private_woken
+        {
+            let _ = t.join();
+        }
+        // The take-over thread: join only while it holds the port (then it
+        // was just woken); otherwise it sees `stop` within TAKEOVER.
+        if let Some(t) = threads.next()
+            && holding
         {
             let _ = t.join();
         }
     }
+}
+
+/// The private port of the SplitView the caller of this connection runs in,
+/// when that isn't us.
+fn route(stream: &TcpStream, instances: &std::path::Path) -> Option<u16> {
+    let me = std::process::id();
+    let mut all: Vec<(u32, u16)> = std::fs::read_dir(instances)
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let pid: u32 = e.file_name().to_str()?.parse().ok()?;
+            let port = std::fs::read_to_string(e.path())
+                .ok()?
+                .trim()
+                .parse()
+                .ok()?;
+            Some((pid, port))
+        })
+        .collect();
+    if all.iter().all(|(pid, _)| *pid == me) {
+        return None; // the common case: one SplitView, no lookups
+    }
+    all.push((me, 0));
+    let pids: Vec<u32> = all.iter().map(|(pid, _)| *pid).collect();
+    let owner = crate::procs::instance_of(stream.peer_addr().ok()?.port(), &pids)?;
+    all.into_iter()
+        .find(|(pid, _)| *pid == owner && owner != me)
+        .map(|(_, port)| port)
+}
+
+/// Pass a whole request on to another SplitView and its response back.
+fn forward(port: u16, head: &[String], body: &[u8], w: &mut impl Write) -> std::io::Result<()> {
+    let mut up = TcpStream::connect_timeout(
+        &SocketAddr::from(([127, 0, 0, 1], port)),
+        Duration::from_secs(2),
+    )?;
+    up.set_read_timeout(Some(UI_TIMEOUT + Duration::from_millis(MAX_WAIT_MS)))?;
+    up.write_all(format!("{}\r\n\r\n", head.join("\r\n")).as_bytes())?;
+    up.write_all(body)?;
+    std::io::copy(&mut up, w)?;
+    w.flush()
 }
 
 /// A fresh 256-bit bearer token, hex.
@@ -159,7 +293,14 @@ fn respond(w: &mut impl Write, status: &str, body: &str) -> std::io::Result<()> 
 }
 
 /// One HTTP request → one response, then the connection closes.
-fn serve(stream: TcpStream, hub: &Arc<Hub>, token: &str) -> std::io::Result<()> {
+/// `instances` is set on the shared port: requests from an agent running in
+/// another SplitView go there.
+fn serve(
+    stream: TcpStream,
+    hub: &Arc<Hub>,
+    token: &str,
+    instances: Option<&std::path::Path>,
+) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(30)))?;
     let mut w = stream.try_clone()?;
     let mut r = BufReader::new(stream);
@@ -211,6 +352,11 @@ fn serve(stream: TcpStream, hub: &Arc<Hub>, token: &str) -> std::io::Result<()> 
     }
     let mut body = vec![0; len];
     r.read_exact(&mut body)?;
+    if let Some(port) = instances.and_then(|d| route(r.get_ref(), d))
+        && forward(port, &head, &body, &mut w).is_ok()
+    {
+        return Ok(());
+    }
     let msg = match serde_json::from_slice::<Value>(&body) {
         Ok(v) if v.is_object() => v,
         _ => {
@@ -739,7 +885,7 @@ mod tests {
     fn serves_json_rpc_over_http() {
         let (tx, rx) = mpsc::channel();
         let hub = Hub::new(egui::Context::default(), tx);
-        let server = Server::start(hub, 0, "tok".into()).unwrap();
+        let server = Server::start(hub, 0, "tok".into(), None).unwrap();
         let port = server.port;
 
         assert!(post(port, "nope", "{}").starts_with("HTTP/1.1 401"));

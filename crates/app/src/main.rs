@@ -16,6 +16,7 @@ mod hub;
 mod keys;
 mod mcp;
 mod panes;
+mod procs;
 mod profiles;
 mod scratchpad;
 mod settings;
@@ -44,6 +45,8 @@ fn main() -> eframe::Result {
     };
     let shot = arg("--shot")
         .map(|out| shot::Shot::new(out.into(), arg("--scene").unwrap_or_else(|| "main".into())));
+    // Before any child: every process started from here joins our job.
+    procs::track();
     let size = if shot.is_some() {
         [1600.0, 920.0]
     } else {

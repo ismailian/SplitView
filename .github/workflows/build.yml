@@ -1,0 +1,52 @@
+# Linux and macOS builds (Windows is built locally: packaging/windows).
+# Runs the tests on each platform, then uploads a tarball per target.
+name: build
+
+on:
+  push:
+    branches: ["release/**"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, name: x86_64-linux }
+          - { os: macos-14, target: aarch64-apple-darwin, name: aarch64-macos }
+          - { os: macos-14, target: x86_64-apple-darwin, name: x86_64-macos }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      # Native targets only: an x86_64 test binary can't run on the arm64 runner.
+      - name: Test
+        if: matrix.target != 'x86_64-apple-darwin'
+        run: cargo test --release --workspace
+
+      - name: Build
+        run: cargo build --release -p splitview --target ${{ matrix.target }}
+
+      - name: Package
+        shell: bash
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"]=="splitview"))')
+          dir=splitview-$version
+          mkdir -p dist/$dir
+          cp target/${{ matrix.target }}/release/splitview README.md packaging/icons/splitview.png dist/$dir/
+          tar -C dist -czf dist/SplitView_${version}_${{ matrix.name }}.tar.gz $dir
+          echo "FILE=dist/SplitView_${version}_${{ matrix.name }}.tar.gz" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ env.FILE }}
+          if-no-files-found: error

@@ -58,6 +58,8 @@ pub enum UiEvent {
     /// Downloading or starting the installer failed.
     #[cfg_attr(not(windows), allow(dead_code))]
     UpdateFailed(String),
+    /// A fresh list for the Processes dialog.
+    Procs(Vec<crate::procs::Row>),
 }
 
 type Writer = Arc<Mutex<Box<dyn Write + Send>>>;
@@ -90,6 +92,9 @@ pub struct Hub {
     ui: Mutex<Sender<UiEvent>>,
     ctx: egui::Context,
     next_id: AtomicU64,
+    /// Every shell spawned (pane, pid), closed ones too: their orphans are
+    /// still traced back to them.
+    shells: Mutex<Vec<crate::procs::Shell>>,
 }
 
 impl Hub {
@@ -99,6 +104,7 @@ impl Hub {
             ui: Mutex::new(ui),
             ctx,
             next_id: AtomicU64::new(1),
+            shells: Mutex::new(Vec::new()),
         })
     }
 
@@ -139,6 +145,9 @@ impl Hub {
         // The child holds its own slave; drop ours.
         drop(pair.slave);
         let killer = child.clone_killer();
+        if let Some(pid) = child.process_id() {
+            self.shells.lock().push(crate::procs::adopt(id, pid));
+        }
         let mut reader = pair
             .master
             .try_clone_reader()
@@ -276,6 +285,22 @@ impl Hub {
             let _ = h.killer.kill();
             drop(h); // master dropped after the kill
         }
+    }
+
+    /// List (after killing `kill`) the processes started from SplitView, off
+    /// the UI thread; the answer comes back as [`UiEvent::Procs`].
+    pub fn refresh_procs(self: &Arc<Self>, kill: Option<u32>) {
+        let hub = self.clone();
+        let _ = std::thread::Builder::new()
+            .name("sv-procs".into())
+            .spawn(move || {
+                if let Some(pid) = kill {
+                    crate::procs::kill(pid);
+                }
+                let shells = hub.shells.lock().clone();
+                let live = hub.ptys.lock().keys().copied().collect();
+                hub.emit(UiEvent::Procs(crate::procs::rows(&shells, &live)));
+            });
     }
 
     pub fn close_all(&self) {
