@@ -211,21 +211,22 @@ document.documentElement.classList.add("js");
 })();
 
 // ---------------------------------------------------------------------------
-// Copy the installer's SHA-256.
+// Copy a download's SHA-256 (the <code> before each Copy button).
 (() => {
-  const btn = document.getElementById("copy-hash");
-  const hash = document.getElementById("hash");
-  if (!btn || !hash || !navigator.clipboard) {
-    if (btn) btn.hidden = true;
-    return;
-  }
-  btn.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(hash.textContent.trim());
-      btn.textContent = "Copied";
-    } catch {
-      btn.textContent = "Select it instead";
+  document.querySelectorAll(".hash .copy").forEach((btn) => {
+    const code = btn.previousElementSibling;
+    if (!code || !navigator.clipboard) {
+      btn.hidden = true;
+      return;
     }
-    setTimeout(() => { btn.textContent = "Copy"; }, 1800);
+    btn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(code.textContent.trim());
+        btn.textContent = "Copied";
+      } catch {
+        btn.textContent = "Select it instead";
+      }
+      setTimeout(() => { btn.textContent = "Copy"; }, 1800);
+    });
   });
 })();

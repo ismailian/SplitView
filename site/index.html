@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SplitView: a keyboard-driven terminal with split panes</title>
-  <meta name="description" content="SplitView is a native, keyboard-driven terminal for Windows with tmux-style split panes, a file explorer that follows your shell, a built-in editor and a command palette. Free, 5.6 MB, version 0.8.0. Also on Linux and macOS.">
+  <meta name="description" content="SplitView is a native, keyboard-driven terminal for Windows, macOS and Linux with tmux-style split panes, a file explorer that follows your shell, a built-in editor and a command palette. Free, version 0.8.0.">
   <meta property="og:title" content="SplitView: split, focus, zoom. Never reach for the mouse.">
   <meta property="og:description" content="A native terminal with tmux-style panes, a file explorer and an editor beside them.">
   <meta property="og:type" content="website">
@@ -38,20 +38,20 @@
   <div class="hero">
     <div class="wrap">
       <div class="hero-copy">
-        <span class="eyebrow"><span class="dot" aria-hidden="true"></span>v0.8.0 · MCP server for AI agents · Windows</span>
+        <span class="eyebrow"><span class="dot" aria-hidden="true"></span>v0.8.0 · MCP server for AI agents · Windows, macOS, Linux</span>
         <h1>Split, focus, zoom.<br><span class="accent">Never reach for the mouse.</span></h1>
         <p class="lede">SplitView is a terminal with tmux-style panes in a native window, with a file explorer that follows your shell and an editor beside it. Everything is one keystroke away.</p>
         <div class="cta">
           <a class="btn btn-primary" href="#download">
             <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-            Download for Windows
+            Download
           </a>
           <a class="btn btn-ghost" href="#demo">
             Try the keys
             <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
           </a>
         </div>
-        <p class="cta-meta"><span>Free</span><span>6.0 MB</span><span>No admin rights</span><span>Windows 10 and 11, x64</span></p>
+        <p class="cta-meta"><span>Free</span><span>About 5 MB</span><span>Windows</span><span>macOS</span><span>Linux</span></p>
       </div>
 
       <div class="window reveal">
@@ -308,32 +308,59 @@
   <!-- Download --------------------------------------------------------- -->
   <section id="download">
     <div class="wrap">
-      <div class="get reveal">
-        <div class="get-main">
-          <span class="kicker">Download</span>
-          <h2>SplitView 0.8.0 for Windows</h2>
-          <p>A per-user install: no admin rights, and it replaces a 0.2.x install in place.</p>
-          <a class="btn btn-primary" href="https://github.com/ismailian/SplitView/releases/download/v0.8.0/SplitView_0.8.0_x64-setup.exe">
-            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-            Download the installer
-          </a>
-          <div class="file">
-            <span>SplitView_0.8.0_x64-setup.exe · 5.6 MB · Windows 10 and 11, x64</span>
-            <span class="hash">SHA-256 <code id="hash">2f4d2de16559e63fea0d618f50ad237bcf823d6c6e52b5f25f5a97aef800f901</code> <button type="button" class="copy" id="copy-hash">Copy</button></span>
-          </div>
-          <div class="file">
-            <span>Also: <a href="https://github.com/ismailian/SplitView/releases/download/v0.8.0/SplitView_0.8.0_x86_64-linux.tar.gz">Linux x86-64</a> · <a href="https://github.com/ismailian/SplitView/releases/download/v0.8.0/SplitView_0.8.0_aarch64-macos.tar.gz">macOS Apple Silicon</a> · <a href="https://github.com/ismailian/SplitView/releases/download/v0.8.0/SplitView_0.8.0_x86_64-macos.tar.gz">macOS Intel</a> (unsigned tarballs; on macOS run <code>xattr -d com.apple.quarantine splitview</code> first)</span>
-          </div>
-        </div>
-        <div class="get-side">
-          <h3>Before you install</h3>
-          <ul class="checks">
-            <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>On first launch SplitView asks which shell to use. Git Bash gives the intended POSIX experience: install <a href="https://git-scm.com/download/win">Git for Windows</a> if you don't have it. PowerShell and cmd work too.</span></li>
-            <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>The installer isn't code-signed yet, so SmartScreen will warn you. Check the SHA-256, then choose <em>More info</em> and <em>Run anyway</em>.</span></li>
-            <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Your settings live in <code>%APPDATA%\splitview</code> and are kept if you uninstall.</span></li>
-            <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>macOS and Linux builds aren't published yet.</span></li>
-          </ul>
-        </div>
+      <div class="section-head reveal">
+        <span class="kicker">Download</span>
+        <h2>SplitView 0.8.0</h2>
+        <p>Free, for Windows, macOS and Linux. Every file is on the <a href="https://github.com/ismailian/SplitView/releases/tag/v0.8.0">GitHub release</a>.</p>
+      </div>
+      <div class="platforms reveal">
+        <article class="platform" id="windows">
+          <h3>Windows</h3>
+          <p class="platform-sub">Windows 10 and 11, x64. A per-user installer: no admin rights.</p>
+            <a class="btn btn-primary" href="https://github.com/ismailian/SplitView/releases/download/v0.8.0/SplitView_0.8.0_x64-setup.exe"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg> Download the installer</a>
+            <div class="file">
+              <span>SplitView_0.8.0_x64-setup.exe · 5.6 MB</span>
+              <span class="hash">SHA-256 <code>2f4d2de16559e63fea0d618f50ad237bcf823d6c6e52b5f25f5a97aef800f901</code> <button type="button" class="copy">Copy</button></span>
+            </div>
+            <ul class="checks">
+              <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>On first launch SplitView asks which shell to use. Git Bash gives the intended POSIX experience: install <a href="https://git-scm.com/download/win">Git for Windows</a> if you don't have it. PowerShell and cmd work too.</span></li>
+              <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>The installer isn't code-signed yet, so SmartScreen will warn you. Check the SHA-256, then choose <em>More info</em> and <em>Run anyway</em>.</span></li>
+              <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Your settings live in <code>%APPDATA%\splitview</code> and are kept if you uninstall.</span></li>
+            </ul>
+        </article>
+        <article class="platform" id="macos">
+          <h3>macOS</h3>
+          <p class="platform-sub">Apple Silicon or Intel. A single binary in a tarball.</p>
+            <a class="btn btn-primary" href="https://github.com/ismailian/SplitView/releases/download/v0.8.0/SplitView_0.8.0_aarch64-macos.tar.gz"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg> Apple Silicon</a>
+            <div class="file">
+              <span>SplitView_0.8.0_aarch64-macos.tar.gz · 4.7 MB</span>
+              <span class="hash">SHA-256 <code>9d871716e0872950db663841dedf14988a6d6e10d8c988e988988a7598271431</code> <button type="button" class="copy">Copy</button></span>
+            </div>
+            <a class="btn btn-ghost" href="https://github.com/ismailian/SplitView/releases/download/v0.8.0/SplitView_0.8.0_x86_64-macos.tar.gz"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg> Intel</a>
+            <div class="file">
+              <span>SplitView_0.8.0_x86_64-macos.tar.gz · 5.2 MB</span>
+              <span class="hash">SHA-256 <code>debe6c0a8a9ce499b0a38c05e516011cf2db3382967d42bde73dd3e26d51734b</code> <button type="button" class="copy">Copy</button></span>
+            </div>
+            <ul class="checks">
+              <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>It isn't signed or notarized yet. After unpacking, run <code>xattr -d com.apple.quarantine splitview</code>, then <code>./splitview</code>.</span></li>
+              <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>On first launch it asks which shell to use, and starts it as a login shell, so your PATH and Homebrew are there.</span></li>
+              <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Your settings live in <code>~/Library/Application Support/splitview</code>.</span></li>
+            </ul>
+        </article>
+        <article class="platform" id="linux">
+          <h3>Linux</h3>
+          <p class="platform-sub">x86-64, glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later).</p>
+            <a class="btn btn-primary" href="https://github.com/ismailian/SplitView/releases/download/v0.8.0/SplitView_0.8.0_x86_64-linux.tar.gz"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg> Download the tarball</a>
+            <div class="file">
+              <span>SplitView_0.8.0_x86_64-linux.tar.gz · 7.3 MB</span>
+              <span class="hash">SHA-256 <code>7358daf8a2b2cb81b61c9a47c1c7ad653962ec62fcd0ed2662413508a834fac8</code> <button type="button" class="copy">Copy</button></span>
+            </div>
+            <ul class="checks">
+              <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Unpack it and run <code>./splitview</code>; put it on your PATH to keep it.</span></li>
+              <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Runs on X11 and Wayland; needs OpenGL (any desktop has it).</span></li>
+              <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Your settings live in <code>~/.config/splitview</code>.</span></li>
+            </ul>
+        </article>
       </div>
     </div>
   </section>
