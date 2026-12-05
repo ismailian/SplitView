@@ -43,19 +43,30 @@ fn git(dir: &str) -> Option<Command> {
 /// work tree, or git isn't installed (neither is worth an error in the UI).
 pub fn status(dir: &str) -> Option<GitStatus> {
     let top = git(dir)?
-        .args(["rev-parse", "--show-toplevel"])
+        .args(["rev-parse", "--show-toplevel", "--show-prefix"])
         .output()
         .ok()?;
     if !top.status.success() {
         return None;
     }
-    let mut root = String::from_utf8_lossy(&top.stdout).trim().to_owned();
-    if cfg!(windows) {
-        root = root.replace('/', "\\"); // git says `D:/x`
-    }
-    if root.is_empty() {
+    let out = String::from_utf8_lossy(&top.stdout);
+    let mut lines = out.lines().map(str::trim);
+    if lines.next().unwrap_or("").is_empty() {
         return None; // inside `.git` itself
     }
+    // The root in `dir`'s own spelling: git resolves symlinks (macOS /tmp is
+    // /private/tmp), the Explorer's paths don't.
+    let trimmed = dir.trim_end_matches(['/', '\\']);
+    let mut root = std::path::Path::new(if trimmed.is_empty() { dir } else { trimmed });
+    for _ in lines
+        .next()
+        .unwrap_or("")
+        .split('/')
+        .filter(|s| !s.is_empty())
+    {
+        root = root.parent()?;
+    }
+    let root = root.to_string_lossy().into_owned();
     let out = git(dir)?
         .args(["status", "--porcelain=v2", "-z", "--branch"])
         .output()
@@ -94,6 +105,9 @@ mod tests {
             Some(Change::Untracked)
         );
         assert_eq!(st.oid, None); // no commits yet
+        // From a subfolder: the same root, spelled like the path we asked with.
+        let sub = status(&dir.join("sub").to_string_lossy()).expect("a repo");
+        assert!(sub.contains(&d));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
