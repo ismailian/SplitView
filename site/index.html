@@ -9,10 +9,11 @@
   <meta property="og:description" content="A native terminal with tmux-style panes, a file explorer and an editor beside them.">
   <meta property="og:type" content="website">
   <meta property="og:image" content="/assets/img/hero.webp">
-  <meta name="theme-color" content="#0c0f13">
-  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1b1b1f" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/assets/img/icon.png">
-  <link rel="preload" href="/assets/fonts/hanken-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site.css">
 </head>
 <body>
@@ -54,7 +55,7 @@
         <p class="cta-meta"><span>Free</span><span>About 5 MB</span><span>Windows</span><span>macOS</span><span>Linux</span></p>
       </div>
 
-      <div class="window reveal">
+      <div class="window term reveal">
         <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>SplitView</span></div>
         <img src="/assets/img/hero.webp" width="1920" height="1057" alt="SplitView with the Explorer on the left showing a clean git branch, two stacked terminal panes running Claude Code and cargo test, and the Scratchpad on the right with a diagram of how SplitView works.">
       </div>
@@ -77,7 +78,7 @@
         <p>SplitView listens only after the prefix, <kbd>Ctrl</kbd> <kbd>A</kbd>. Click the window below, press the prefix, then <kbd>v</kbd>. Or use the buttons.</p>
       </div>
       <div class="demo reveal">
-        <div class="app">
+        <div class="app term">
           <div class="app-top">
             <img src="/assets/img/icon.png" alt="" width="16" height="16">
             <span class="app-tab">Git Bash</span>
@@ -317,6 +318,7 @@
         <article class="platform" id="windows">
           <h3>Windows</h3>
           <p class="platform-sub">Windows 10 and 11, x64. A per-user installer: no admin rights.</p>
+          <div class="platform-body">
             <a class="btn btn-primary" href="https://github.com/ismailian/SplitView/releases/download/v0.8.0/SplitView_0.8.0_x64-setup.exe"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg> Download the installer</a>
             <div class="file">
               <span>SplitView_0.8.0_x64-setup.exe · 5.6 MB</span>
@@ -327,10 +329,12 @@
               <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>The installer isn't code-signed yet, so SmartScreen will warn you. Check the SHA-256, then choose <em>More info</em> and <em>Run anyway</em>.</span></li>
               <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Your settings live in <code>%APPDATA%\splitview</code> and are kept if you uninstall.</span></li>
             </ul>
+          </div>
         </article>
         <article class="platform" id="macos">
           <h3>macOS</h3>
           <p class="platform-sub">Apple Silicon or Intel. A single binary in a tarball.</p>
+          <div class="platform-body">
             <a class="btn btn-primary" href="https://github.com/ismailian/SplitView/releases/download/v0.8.0/SplitView_0.8.0_aarch64-macos.tar.gz"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg> Apple Silicon</a>
             <div class="file">
               <span>SplitView_0.8.0_aarch64-macos.tar.gz · 4.7 MB</span>
@@ -346,10 +350,12 @@
               <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>On first launch it asks which shell to use, and starts it as a login shell, so your PATH and Homebrew are there.</span></li>
               <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Your settings live in <code>~/Library/Application Support/splitview</code>.</span></li>
             </ul>
+          </div>
         </article>
         <article class="platform" id="linux">
           <h3>Linux</h3>
           <p class="platform-sub">x86-64, glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later).</p>
+          <div class="platform-body">
             <a class="btn btn-primary" href="https://github.com/ismailian/SplitView/releases/download/v0.8.0/SplitView_0.8.0_x86_64-linux.tar.gz"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg> Download the tarball</a>
             <div class="file">
               <span>SplitView_0.8.0_x86_64-linux.tar.gz · 7.3 MB</span>
@@ -360,6 +366,7 @@
               <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Runs on X11 and Wayland; needs OpenGL (any desktop has it).</span></li>
               <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Your settings live in <code>~/.config/splitview</code>.</span></li>
             </ul>
+          </div>
         </article>
       </div>
     </div>
