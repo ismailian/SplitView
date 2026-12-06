@@ -123,6 +123,8 @@ impl Default for KeymapConfig {
                 ("S-b", "show_background"),
                 ("t", "show_processes"),
                 ("z", "toggle_zoom"),
+                ("=", "equalize_panes"),
+                ("space", "flip_split"),
                 ("]", "extend_pane"),
                 ("[", "shrink_pane"),
                 ("f", "toggle_fullscreen"),
@@ -314,6 +316,8 @@ pub const ACTIONS: &[(&str, &str, &str)] = &[
     ("split_down", "Split horizontally (stacked)", "Panes"),
     ("split_right", "Split vertically (side by side)", "Panes"),
     ("toggle_zoom", "Toggle zoom (maximize pane)", "Panes"),
+    ("equalize_panes", "Even out pane sizes", "Panes"),
+    ("flip_split", "Flip split (side by side ⇄ stacked)", "Panes"),
     ("extend_pane", "Extend pane across its neighbours", "Panes"),
     (
         "shrink_pane",

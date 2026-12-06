@@ -30,6 +30,9 @@ pub struct Display {
     pub pane_headers: bool,
     /// Dim panes that don't have focus. Off by default: it can hurt readability.
     pub dim_inactive: bool,
+    /// After a pane opens or closes, even out every row and column of panes
+    /// (otherwise a split halves the focused pane only).
+    pub even_splits: bool,
 }
 
 impl Default for Display {
@@ -46,6 +49,7 @@ impl Default for Display {
             divider_size: 1.0,
             pane_headers: true,
             dim_inactive: false,
+            even_splits: false,
         }
     }
 }

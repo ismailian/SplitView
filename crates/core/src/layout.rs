@@ -433,6 +433,68 @@ impl Layout {
         }
     }
 
+    /// Turn the split holding the focused pane from side by side to stacked,
+    /// or back. Ratio, panes and focus are kept; no-op for a lone pane.
+    pub fn flip_focused(&self) -> Layout {
+        let (Some(root), Some(f)) = (&self.root, self.focused) else {
+            return self.clone();
+        };
+        let Some(path) = path_to_leaf(root, f) else {
+            return self.clone();
+        };
+        let Some((_, parent)) = path.split_last() else {
+            return self.clone();
+        };
+        let mut root = root.clone();
+        if let Some(Node::Split { orientation, .. }) = node_at_path_mut(&mut root, parent) {
+            *orientation = match orientation {
+                Orientation::Row => Orientation::Column,
+                Orientation::Column => Orientation::Row,
+            };
+        }
+        Layout {
+            root: Some(root),
+            ..self.clone()
+        }
+    }
+
+    /// Even out every split: panes side by side in one row get equal widths,
+    /// panes stacked in one column equal heights (a run of same-orientation
+    /// splits counts as one row/column).
+    pub fn equalize(&self) -> Layout {
+        /// How many slots `n` takes along `o`.
+        fn count(n: &Node, o: Orientation) -> f32 {
+            match n {
+                Node::Split {
+                    orientation,
+                    first,
+                    second,
+                    ..
+                } if *orientation == o => count(first, o) + count(second, o),
+                _ => 1.0,
+            }
+        }
+        fn walk(n: &mut Node) {
+            if let Node::Split {
+                orientation,
+                ratio,
+                first,
+                second,
+            } = n
+            {
+                let a = count(first, *orientation);
+                *ratio = clamp_ratio(a / (a + count(second, *orientation)));
+                walk(first);
+                walk(second);
+            }
+        }
+        let mut l = self.clone();
+        if let Some(root) = &mut l.root {
+            walk(root);
+        }
+        l
+    }
+
     /// Insert `id` beside the focused pane (to the right), focusing it — used to
     /// restore a backgrounded pane or reattach a detached one. Seeds an empty
     /// layout.
@@ -708,6 +770,55 @@ mod tests {
         Layout::single(1)
             .split_focused(Right, 2)
             .split_focused(Down, 3)
+    }
+
+    #[test]
+    fn flip_turns_the_focused_split_and_back() {
+        let orient = |l: &Layout| match &l.root {
+            Some(Node::Split { orientation, .. }) => *orientation,
+            _ => panic!(),
+        };
+        let l = Layout::single(1).split_focused(Right, 2);
+        let f = l.flip_focused();
+        assert_eq!(orient(&f), Orientation::Column);
+        assert_eq!((f.leaves(), f.focused), (l.leaves(), l.focused));
+        assert_eq!(f.flip_focused(), l);
+        // Only the focused pane's own split turns: [1 | [2 / 3]], focus 3.
+        let f = three().flip_focused();
+        assert_eq!(orient(&f), Orientation::Row);
+        let Some(Node::Split { second, .. }) = &f.root else {
+            panic!()
+        };
+        assert!(matches!(
+            **second,
+            Node::Split {
+                orientation: Orientation::Row,
+                ..
+            }
+        ));
+        assert_eq!(Layout::single(1).flip_focused(), Layout::single(1));
+    }
+
+    #[test]
+    fn equalize_gives_each_row_and_column_even_shares() {
+        let width = |l: &Layout, id| l.rects().into_iter().find(|(i, _)| *i == id).unwrap().1;
+        // Three side by side, split as halves of halves: [1 | [2 | 3]] → thirds.
+        let l = Layout::single(1)
+            .split_focused(Right, 2)
+            .split_focused(Right, 3)
+            .equalize();
+        assert_invariants(&l);
+        for id in [1, 2, 3] {
+            assert!((width(&l, id).w - 1.0 / 3.0).abs() < 1e-5);
+        }
+        // A stack inside a row is one slot of the row: [1 | [2 / 3]] → halves.
+        let l = three().set_ratio(&[], 0.2).equalize();
+        assert!((width(&l, 1).w - 0.5).abs() < 1e-5);
+        assert!((width(&l, 2).h - 0.5).abs() < 1e-5);
+        // Same tree, focus and zoom untouched; empty stays empty.
+        assert_eq!(l.leaves(), three().leaves());
+        assert_eq!(l.focused, three().focused);
+        assert_eq!(Layout::default().equalize(), Layout::default());
     }
 
     #[test]

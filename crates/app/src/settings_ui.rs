@@ -200,6 +200,12 @@ impl App {
             });
         });
         if self.settings != before {
+            if self.settings.display.even_splits && !before.display.even_splits {
+                // Just turned on: even every window now, not at the next split.
+                for w in &mut self.windows {
+                    w.pane_count = 0;
+                }
+            }
             self.apply_settings();
         }
         if !open {
@@ -282,6 +288,12 @@ impl App {
         );
         ui.add_space(4.0);
         w::switch(ui, &mut d.dim_inactive, "Dim panes that don't have focus");
+        ui.add_space(4.0);
+        w::switch(
+            ui,
+            &mut d.even_splits,
+            "Even splits: equal sizes after a pane opens or closes",
+        );
         ui.add_space(10.0);
         ui.label(w::faint(format!(
             "Terminal font: JetBrains Mono (bundled). Set fontFile in {} to use another.",

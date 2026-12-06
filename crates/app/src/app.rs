@@ -84,6 +84,8 @@ pub struct Workspace {
     pub focused_at: f64,
     /// Close this (secondary) window at the end of the frame.
     pub closing: bool,
+    /// Panes in the layout last frame: a change re-evens the splits.
+    pub pane_count: usize,
 }
 
 pub struct Toast {
@@ -238,6 +240,7 @@ impl App {
             scratch_open: defaults.scratchpad,
             focused_at: 0.0,
             closing: false,
+            pane_count: 0,
         }
     }
 
@@ -635,6 +638,8 @@ impl App {
                 w.focus = Focus::Terminal;
             }
             "toggle_zoom" => w.layout = w.layout.toggle_zoom(),
+            "equalize_panes" => w.layout = w.layout.equalize(),
+            "flip_split" => w.layout = w.layout.flip_focused(),
             "extend_pane" => w.layout = w.layout.extend_focused(),
             "shrink_pane" => w.layout = w.layout.shrink_focused(),
             "toggle_fullscreen" => {
@@ -662,7 +667,7 @@ impl App {
                 self.procs = None;
                 self.procs_asked = Some(Instant::now());
                 self.hub.refresh_procs(None);
-                self.modal = Some((key, Modal::Processes { sel: 0 }));
+                self.modal = Some((key, Modal::Processes { sel: 0, open: None }));
             }
             "detach_pane" => self.detach(wi),
             "reattach_pane" => self.reattach(wi),

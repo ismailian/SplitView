@@ -38,6 +38,16 @@ impl App {
     }
 
     fn show_panes(&mut self, ui: &mut Ui, wi: usize, area: Rect) {
+        // Even splits: re-even only when a pane came or went, so dragged
+        // dividers stay where they were put.
+        let w = &mut self.windows[wi];
+        let n = w.layout.leaves().len();
+        if n != w.pane_count {
+            w.pane_count = n;
+            if self.settings.display.even_splits {
+                w.layout = w.layout.equalize();
+            }
+        }
         let d = self.skin.divider_size;
         let key = self.windows[wi].key;
         let modal_here = self.modal.as_ref().is_some_and(|(k, _)| *k == key);
@@ -180,55 +190,17 @@ impl App {
             }
         }
 
-        // The focused pane's interior edges carry the active divider color.
+        // The focused pane: a hairline outline on all four sides.
         if many
             && layout.zoomed.is_none()
             && let Some((_, r)) = rects.iter().find(|(id, _)| Some(*id) == focused)
         {
-            let c = self.skin.divider_active;
-            let p = ui.painter();
-            let half = d / 2.0;
-            if r.left() > area.left() + EPS {
-                p.rect_filled(
-                    Rect::from_min_max(
-                        pos2(r.left() - d, r.top()),
-                        pos2(r.left() - d + d.max(1.0), r.bottom()),
-                    ),
-                    0,
-                    c,
-                );
-            }
-            if r.right() < area.right() - EPS {
-                p.rect_filled(
-                    Rect::from_min_max(
-                        pos2(r.right(), r.top()),
-                        pos2(r.right() + d.max(1.0), r.bottom()),
-                    ),
-                    0,
-                    c,
-                );
-            }
-            if r.top() > area.top() + EPS {
-                p.rect_filled(
-                    Rect::from_min_max(
-                        pos2(r.left(), r.top() - d),
-                        pos2(r.right(), r.top() - d + d.max(1.0)),
-                    ),
-                    0,
-                    c,
-                );
-            }
-            if r.bottom() < area.bottom() - EPS {
-                p.rect_filled(
-                    Rect::from_min_max(
-                        pos2(r.left(), r.bottom()),
-                        pos2(r.right(), r.bottom() + d.max(1.0)),
-                    ),
-                    0,
-                    c,
-                );
-            }
-            let _ = half;
+            ui.painter().rect_stroke(
+                r.round_ui(),
+                0,
+                egui::Stroke::new(1.0, self.skin.divider_active),
+                egui::StrokeKind::Inside,
+            );
         }
         if layout.zoomed.is_some() && layout.leaves().len() > 1 {
             // Zoomed: say so, and how many panes are hidden.
@@ -284,13 +256,6 @@ fn pane_header(
         0,
         LINE,
     );
-    if focused {
-        p.rect_filled(
-            Rect::from_min_size(r.min, vec2(r.width(), 2.0)),
-            0,
-            skin.accent,
-        );
-    }
     let y = r.center().y + 0.5;
     let fg = if focused { TX0 } else { TX2 };
     p.text(

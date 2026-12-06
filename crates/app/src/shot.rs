@@ -117,7 +117,13 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                     "clear; git --no-pager log --oneline --graph --decorate -n 12 --color=always\r"
                 };
                 type_in(app, 0, 0, first);
-                type_in(app, 0, 1, "ls -lgGhA --color=always\r");
+                // processes: a live child with output, for the expanded row.
+                let second = if scene == "processes" {
+                    "ping -n 600 127.0.0.1\r"
+                } else {
+                    "ls -lgGhA --color=always\r"
+                };
+                type_in(app, 0, 1, second);
                 type_in(
                     app,
                     0,
@@ -176,6 +182,15 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
             next(app);
         }
         4 if t > Duration::from_millis(7600) => {
+            if let Some((_, Modal::Processes { open, .. })) = app.modal.as_mut() {
+                // A row whose pane is open: it has output to show.
+                let rows = app.procs.iter().flatten();
+                *open = rows
+                    .clone()
+                    .find(|r| r.pane.is_some() && !r.orphan)
+                    .or(rows.clone().next())
+                    .map(|r| r.pid);
+            }
             if let Some(s) = app.shot.as_mut()
                 && !s.requested
             {

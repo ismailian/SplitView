@@ -1,7 +1,7 @@
 {
-    "version": "0.8.0",
-    "url": "https://github.com/ismailian/SplitView/releases/download/v0.8.0/SplitView_0.8.0_x64-setup.exe",
-    "size": 5920583,
-    "sha256": "2f4d2de16559e63fea0d618f50ad237bcf823d6c6e52b5f25f5a97aef800f901",
-    "changelog": "MCP calls now reach the SplitView window the agent runs in.\nNew Processes dialog (prefix t): everything started under SplitView, orphans first.\nLinux and macOS builds.\nExplorer: git status in symlinked folders."
+    "version":  "0.9.0",
+    "url":  "https://github.com/ismailian/SplitView/releases/download/v0.9.0/SplitView_0.9.0_x64-setup.exe",
+    "size":  5923738,
+    "sha256":  "4b339128f6a137da15860c6c2d3c90483d09563c3f0e701fac4bdfcf2afd9562",
+    "changelog":  "- Processes dialog: click a row (or Enter) to see its command line, uptime, memory and recent output; taller rows; scrolls after 10.\n- The focused pane gets a thin outline on all four sides.\n- Even splits (Settings \u003e Display): equal pane sizes after a pane opens or closes. \u003cprefix\u003e = evens them out on demand.\n- Flip split: \u003cprefix\u003e Space turns side-by-side panes into stacked ones and back."
 }

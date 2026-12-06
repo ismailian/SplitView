@@ -38,6 +38,8 @@ pub enum Modal {
     /// Processes started from SplitView, orphans first.
     Processes {
         sel: usize,
+        /// The expanded row's pid.
+        open: Option<u32>,
     },
     ConfirmClose(PaneId),
     ConfirmQuit(usize),
@@ -304,7 +306,7 @@ impl App {
                 self.picker(ctx, wi, *mode, sel, message.clone())
             }
             Modal::Background { sel } => self.background_picker(ctx, wi, sel),
-            Modal::Processes { sel } => self.processes(ctx, sel),
+            Modal::Processes { sel, open } => self.processes(ctx, sel, open),
             Modal::ConfirmClose(id) => {
                 let id = *id;
                 match confirm(
@@ -641,26 +643,27 @@ impl App {
         !close
     }
 
-    fn processes(&mut self, ctx: &egui::Context, sel: &mut usize) -> bool {
+    fn processes(&mut self, ctx: &egui::Context, sel: &mut usize, open: &mut Option<u32>) -> bool {
         const EVERY: std::time::Duration = std::time::Duration::from_secs(2);
+        const ROW: f32 = 48.0;
         // Live while open: one off-thread snapshot every 2 s, never a loop.
         if self.procs_asked.is_none_or(|t| t.elapsed() >= EVERY) {
             self.procs_asked = Some(Instant::now());
             self.hub.refresh_procs(None);
         }
         ctx.request_repaint_after(EVERY);
-        let rows: Vec<(u32, String, String, bool)> = self
+        let title = |id| self.panes.get(&id).map(|p| p.title());
+        let rows: Vec<(&crate::procs::Row, String)> = self
             .procs
             .iter()
             .flatten()
             .map(|r| {
-                let title = |id| self.panes.get(&id).map(|p| p.title());
                 let owner = match (r.pane, r.orphan) {
                     (Some(id), false) => format!("pane {id} · {}", title(id).unwrap_or_default()),
                     (Some(id), true) => format!("orphaned · pane {id} is closed"),
                     (None, _) => "started by SplitView itself (Explorer, …)".into(),
                 };
-                (r.pid, r.name.clone(), owner, r.orphan)
+                (r, owner)
             })
             .collect();
         let n = rows.len();
@@ -668,44 +671,67 @@ impl App {
         let (keys, _) = crate::keys::take_all(ctx);
         let mut kill = None;
         let mut close = false;
+        let mut moved = false;
+        let pid_at = |i: usize| rows.get(i).map(|r| r.0.pid);
         for (k, _) in keys {
             match k {
                 Key::J | Key::ArrowDown => *sel = (*sel + 1).min(n.saturating_sub(1)),
                 Key::K | Key::ArrowUp => *sel = sel.saturating_sub(1),
-                Key::X | Key::Delete => kill = rows.get(*sel).map(|r| r.0),
+                Key::Enter | Key::Space | Key::L | Key::H => {
+                    let pid = pid_at(*sel);
+                    *open = if *open == pid { None } else { pid };
+                }
+                Key::X | Key::Delete => kill = pid_at(*sel),
                 Key::R => self.procs_asked = None,
                 Key::Escape | Key::Q => close = true,
                 _ => {}
             }
+            moved |= matches!(k, Key::J | Key::K | Key::ArrowDown | Key::ArrowUp);
         }
+        let was_open = *open;
         dialog(ctx, "processes", 600.0, |ui| {
             title_row(ui, ph::CPU, "Processes started from SplitView");
             ui.add_space(4.0);
             if self.procs.is_none() {
-                list_row(ui, false, 40.0, |ui| {
+                list_row(ui, false, ROW, |ui| {
                     ui.label(w::faint("Listing…"));
                 });
             } else if rows.is_empty() {
-                list_row(ui, false, 40.0, |ui| {
+                list_row(ui, false, ROW, |ui| {
                     ui.label(w::faint("Nothing running besides the panes' shells."));
                 });
             }
             egui::ScrollArea::vertical()
-                .max_height(420.0)
+                .max_height(10.0 * ROW)
                 .show(ui, |ui| {
-                    for (i, (pid, name, owner, orphan)) in rows.iter().enumerate() {
-                        let resp = list_row(ui, i == *sel, 40.0, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    for (i, (r, owner)) in rows.iter().enumerate() {
+                        let expanded = *open == Some(r.pid);
+                        let resp = list_row(ui, i == *sel, ROW, |ui| {
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new(name).color(TX0).size(13.0));
+                                let caret = if expanded {
+                                    ph::CARET_DOWN
+                                } else {
+                                    ph::CARET_RIGHT
+                                };
+                                ui.label(RichText::new(caret).color(TX2).size(11.0));
+                                ui.label(RichText::new(&r.name).color(TX0).size(13.0));
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    ui.label(w::faint(format!("pid {pid}")));
+                                    ui.label(w::faint(format!("pid {}", r.pid)));
                                 });
                             });
-                            let c = if *orphan { WARN } else { TX2 };
+                            let c = if r.orphan { WARN } else { TX2 };
                             ui.label(RichText::new(owner).size(11.0).color(c));
                         });
                         if resp.clicked() {
                             *sel = i;
+                            *open = if expanded { None } else { Some(r.pid) };
+                        }
+                        if moved && i == *sel {
+                            resp.scroll_to_me(None);
+                        }
+                        if expanded {
+                            self.process_details(ui, r);
                         }
                     }
                 });
@@ -714,17 +740,72 @@ impl App {
                 ui,
                 &[
                     ("j/k", "move"),
+                    ("Enter", "details"),
                     ("x", "kill"),
                     ("r", "refresh"),
                     ("Esc", "close"),
                 ],
             );
         });
+        if *open != was_open {
+            // One more frame: the scroll area sizes itself from the last one.
+            ctx.request_repaint();
+        }
         if let Some(pid) = kill {
             self.procs_asked = Some(Instant::now());
             self.hub.refresh_procs(Some(pid));
         }
         !close
+    }
+
+    /// An expanded Processes row: command line, memory, uptime, and the
+    /// recent output of the pane it writes to.
+    fn process_details(&self, ui: &mut Ui, r: &crate::procs::Row) {
+        Frame::new()
+            .fill(BG2)
+            .inner_margin(Margin::symmetric(16, 10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 6.0;
+                let field = |ui: &mut Ui, k: &str, v: String| {
+                    ui.horizontal_top(|ui| {
+                        ui.add_sized([64.0, 14.0], egui::Label::new(w::faint(k)));
+                        ui.add(
+                            egui::Label::new(RichText::new(v).monospace().size(11.0).color(TX1))
+                                .wrap(),
+                        );
+                    });
+                };
+                let cmd = if r.cmd.is_empty() {
+                    "(not readable)".into()
+                } else {
+                    r.cmd.clone()
+                };
+                field(ui, "command", cmd);
+                let mut info = Vec::new();
+                if let Some(s) = r.up_secs {
+                    info.push(format!("up {}", age_text(s)));
+                }
+                if r.mem_kb > 0 {
+                    info.push(format!("{:.1} MB", r.mem_kb as f64 / 1024.0));
+                }
+                if !info.is_empty() {
+                    field(ui, "details", info.join(" · "));
+                }
+                // A console program writes to its pane: that is its output.
+                // shortcut: shows the whole pane's tail, not this process's
+                // stream alone; separating them would need a pipe per child.
+                let out = match r
+                    .pane
+                    .filter(|_| !r.orphan)
+                    .and_then(|id| self.hub.terminal(id))
+                {
+                    Some(t) => t.tail_text(8),
+                    None if r.orphan => "(none: its pane is closed)".into(),
+                    None => "(none: not run from a pane)".into(),
+                };
+                field(ui, "output", out);
+            });
     }
 
     fn palette(

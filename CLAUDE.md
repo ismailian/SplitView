@@ -200,8 +200,8 @@ and `toml`. Never name a package `core`.
 - **Layout tree:** binary tree of splits and leaves (§7).
 - **Orientation:** named after the divider: `Row` = side by side (vertical
   divider, `split_right`); `Column` = stacked (horizontal divider, `split_down`).
-- **Focus:** the active pane (keyboard input), shown by the accent on its title
-  strip and its interior divider edges. Separately, `Workspace::focus` says
+- **Focus:** the active pane (keyboard input), shown by a 1 px outline on
+  all four sides. Separately, `Workspace::focus` says
   whether the keyboard belongs to the terminal, the sidebar or the editor.
 - **Zoom:** the focused pane fills the area; tree unchanged.
 - **Prefix mode:** after the prefix chord (default `Ctrl+A`) the next key is a
@@ -305,6 +305,8 @@ when there is a selection, else sends `^C`.
 | Move/swap | `Shift+h/j/k/l`, `Shift+arrows` | `move_*` |
 | Resize | `Ctrl+h/j/k/l` | `resize_*` |
 | Zoom | `z` | `toggle_zoom` |
+| Even out pane sizes (Settings → Display → Even splits does it after every open/close) | `=` | `equalize_panes` |
+| Flip the focused pane's split (side by side ⇄ stacked) | `Space` | `flip_split` |
 | Extend / shrink (span one level more / less) | `]` / `[` | `extend_pane` / `shrink_pane` |
 | Full screen (window) | `f` | `toggle_fullscreen` |
 | Close (confirms) | `x` | `close_pane` |
@@ -446,10 +448,11 @@ Terminal bytes are **bytes** end to end (`&[u8]`), never round-tripped through
 ## 14. Visual rules
 
 - Tokens: SecureWire's (`bg-0…bg-4`, `line`, `tx-0…tx-3`, accent teal, ok/warn/err/info).
-- Pane divider: `Skin.divider` (1–4 px, default 1); the focused pane's interior
-  edges and hovered/dragged dividers use `Skin.divider_active`.
+- Pane divider: `Skin.divider` (1–4 px, default 1); the focused pane's 1 px
+  outline (all sides; only with several panes, not zoomed) and hovered/dragged
+  dividers use `Skin.divider_active`.
 - Pane title strip (24 px, optional): shell/title, cwd, size, hover tools; the
-  focused pane's strip has the terminal background and a 2 px accent top line.
+  focused pane's strip has the terminal background.
 - Inactive-pane dimming is optional and off by default.
 - The terminal cursor and the editor cursor do not blink.
 

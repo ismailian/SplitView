@@ -54,6 +54,18 @@ pub struct Row {
     pub pane: Option<PaneId>,
     /// Its pane is closed.
     pub orphan: bool,
+    /// Shown when the row is expanded; empty / 0 / `None` when unknown.
+    pub cmd: String,
+    pub mem_kb: u64,
+    pub up_secs: Option<u64>,
+}
+
+/// Command line, resident memory (KiB) and seconds running.
+#[derive(Debug, Default)]
+pub struct Details {
+    pub cmd: String,
+    pub mem_kb: u64,
+    pub up_secs: Option<u64>,
 }
 
 /// `pid` and its ancestors, nearest first. Bounded: Windows reuses pids, so a
@@ -99,9 +111,19 @@ pub fn rows(shells: &[Shell], live: &HashSet<PaneId>) -> Vec<Row> {
                 name: p.name.clone(),
                 pane,
                 orphan: pane.is_some_and(|id| !live.contains(&id)),
+                cmd: String::new(),
+                mem_kb: 0,
+                up_secs: None,
             }
         })
         .collect();
+    let pids: Vec<u32> = out.iter().map(|r| r.pid).collect();
+    let mut details = sys::details(&pids);
+    for r in &mut out {
+        if let Some(d) = details.remove(&r.pid) {
+            (r.cmd, r.mem_kb, r.up_secs) = (d.cmd, d.mem_kb, d.up_secs);
+        }
+    }
     out.sort_by_key(|r| (!r.orphan, r.pane.is_none(), r.pane, r.pid));
     out
 }
@@ -117,6 +139,20 @@ pub fn instance_of(peer_port: u16, instances: &[u32]) -> Option<u32> {
     sys::instance_of(sys::tcp_owner(peer_port)?, instances)
 }
 
+/// `ps` elapsed time, `[[dd-]hh:]mm:ss`, in seconds.
+#[cfg_attr(windows, allow(dead_code))]
+fn parse_etime(s: &str) -> Option<u64> {
+    let (days, rest) = match s.split_once('-') {
+        Some((d, r)) => (d.parse::<u64>().ok()?, r),
+        None => (0, s),
+    };
+    let mut secs = 0;
+    for part in rest.split(':') {
+        secs = secs * 60 + part.parse::<u64>().ok()?;
+    }
+    Some(days * 86_400 + secs)
+}
+
 pub use sys::{kill, snapshot, track};
 
 #[cfg(windows)]
@@ -124,7 +160,11 @@ mod sys {
     use std::collections::HashSet;
     use std::sync::OnceLock;
 
+    use windows_sys::Wdk::System::Threading::{
+        NtQueryInformationProcess, ProcessCommandLineInformation,
+    };
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Foundation::{FILETIME, UNICODE_STRING};
     use windows_sys::Win32::NetworkManagement::IpHelper::{
         GetExtendedTcpTable, MIB_TCPROW_OWNER_PID, TCP_TABLE_OWNER_PID_CONNECTIONS,
     };
@@ -136,12 +176,15 @@ mod sys {
         AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob, JobObjectBasicProcessIdList,
         OpenJobObjectW, QueryInformationJobObject,
     };
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+    };
     use windows_sys::Win32::System::Threading::{
-        GetCurrentProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA,
-        PROCESS_TERMINATE, TerminateProcess,
+        GetCurrentProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+        PROCESS_SET_QUOTA, PROCESS_TERMINATE, TerminateProcess,
     };
 
-    use super::{Proc, Shell};
+    use super::{Details, Proc, Shell};
     use sv_core::layout::PaneId;
 
     /// This SplitView's job, as usize (HANDLE isn't Send). Never closed: it
@@ -357,6 +400,93 @@ mod sys {
         None
     }
 
+    pub fn details(pids: &[u32]) -> std::collections::HashMap<u32, Details> {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        pids.iter()
+            .filter_map(|&pid| {
+                let h = open(pid);
+                if h.is_null() {
+                    return None;
+                }
+                let d = Details {
+                    cmd: command_line(h),
+                    mem_kb: memory_kb(h),
+                    up_secs: started(h).map(|t| now.saturating_sub(t)),
+                };
+                // SAFETY: opened above.
+                unsafe { CloseHandle(h) };
+                Some((pid, d))
+            })
+            .collect()
+    }
+
+    /// The process's command line (Windows 8.1+; empty when denied).
+    fn command_line(h: HANDLE) -> String {
+        let mut len = 0u32;
+        // SAFETY: a size query (null buffer, length 0), then a call with a
+        // buffer of `len` bytes, u64-aligned for the UNICODE_STRING header.
+        unsafe {
+            NtQueryInformationProcess(
+                h,
+                ProcessCommandLineInformation,
+                std::ptr::null_mut(),
+                0,
+                &mut len,
+            );
+            if len < size_of::<UNICODE_STRING>() as u32 || len > 1 << 20 {
+                return String::new();
+            }
+            let mut buf = vec![0u64; len as usize / 8 + 1];
+            if NtQueryInformationProcess(
+                h,
+                ProcessCommandLineInformation,
+                buf.as_mut_ptr().cast(),
+                len,
+                &mut len,
+            ) < 0
+            {
+                return String::new();
+            }
+            let us = &*(buf.as_ptr() as *const UNICODE_STRING);
+            if us.Buffer.is_null() {
+                return String::new();
+            }
+            // The text sits inside `buf`, right after the header.
+            let text = std::slice::from_raw_parts(us.Buffer, us.Length as usize / 2);
+            String::from_utf16_lossy(text)
+        }
+    }
+
+    fn memory_kb(h: HANDLE) -> u64 {
+        // SAFETY: the counters struct is as large as we say.
+        unsafe {
+            let mut m: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
+            m.cb = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+            if K32GetProcessMemoryInfo(h, &mut m, m.cb) == 0 {
+                return 0;
+            }
+            m.WorkingSetSize as u64 / 1024
+        }
+    }
+
+    /// Start time, in seconds since the Unix epoch.
+    fn started(h: HANDLE) -> Option<u64> {
+        let z = FILETIME {
+            dwLowDateTime: 0,
+            dwHighDateTime: 0,
+        };
+        let (mut c, mut e, mut k, mut u) = (z, z, z, z);
+        // SAFETY: four FILETIMEs we own.
+        if unsafe { GetProcessTimes(h, &mut c, &mut e, &mut k, &mut u) } == 0 {
+            return None;
+        }
+        // FILETIME: 100 ns ticks since 1601.
+        let t = (u64::from(c.dwHighDateTime) << 32) | u64::from(c.dwLowDateTime);
+        Some(t / 10_000_000).and_then(|s| s.checked_sub(11_644_473_600))
+    }
+
     pub fn kill(pid: u32) -> bool {
         // SAFETY: plain Win32 calls on a handle we open and close here.
         unsafe {
@@ -376,7 +506,7 @@ mod sys {
     use std::collections::{HashMap, HashSet};
     use std::process::Command;
 
-    use super::{Proc, Shell, ancestors};
+    use super::{Details, Proc, Shell, ancestors};
     use sv_core::layout::PaneId;
 
     pub fn track() {}
@@ -432,6 +562,37 @@ mod sys {
             .collect()
     }
 
+    pub fn details(pids: &[u32]) -> HashMap<u32, Details> {
+        if pids.is_empty() {
+            return HashMap::new();
+        }
+        let list: Vec<String> = pids.iter().map(u32::to_string).collect();
+        let Ok(out) = Command::new("ps")
+            .args(["-o", "pid=,rss=,etime=,args=", "-p", &list.join(",")])
+            .output()
+        else {
+            return HashMap::new();
+        };
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|l| {
+                let mut f = l.split_whitespace();
+                let pid = f.next()?.parse().ok()?;
+                let mem_kb = f.next()?.parse().unwrap_or(0);
+                let up_secs = super::parse_etime(f.next()?);
+                let cmd = f.collect::<Vec<_>>().join(" ");
+                Some((
+                    pid,
+                    Details {
+                        cmd,
+                        mem_kb,
+                        up_secs,
+                    },
+                ))
+            })
+            .collect()
+    }
+
     /// shortcut: asks `lsof`; without it MCP requests are served by the
     /// SplitView holding the port. Upgrade to /proc/net/tcp if that matters.
     pub fn tcp_owner(port: u16) -> Option<u32> {
@@ -470,6 +631,25 @@ mod tests {
         assert_eq!(ancestors(&parents, 5), vec![5, 4, 3]);
         assert_eq!(ancestors(&parents, 8), vec![8, 9]);
         assert_eq!(ancestors(&parents, 7), vec![7]);
+    }
+
+    #[test]
+    fn etime_parses() {
+        assert_eq!(parse_etime("05:07"), Some(307));
+        assert_eq!(parse_etime("01:00:00"), Some(3600));
+        assert_eq!(parse_etime("2-00:00:01"), Some(172_801));
+        assert_eq!(parse_etime("x"), None);
+    }
+
+    #[test]
+    fn details_of_this_process() {
+        let me = std::process::id();
+        let d = sys::details(&[me]);
+        let d = &d[&me];
+        assert!(
+            !d.cmd.is_empty() && d.mem_kb > 0 && d.up_secs.is_some(),
+            "{d:?}"
+        );
     }
 
     #[test]

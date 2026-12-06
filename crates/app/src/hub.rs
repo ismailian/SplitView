@@ -369,6 +369,59 @@ mod tests {
         false
     }
 
+    /// A program run in a pane is listed under that pane, also after another
+    /// pane closed.
+    #[cfg(windows)]
+    #[test]
+    fn a_child_belongs_to_its_own_pane() {
+        let Some(profile) = crate::profiles::detect()
+            .into_iter()
+            .find(|p| p.family == ShellFamily::Posix)
+        else {
+            return;
+        };
+        crate::procs::track();
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let hub = Hub::new(egui::Context::default(), tx);
+        let cfg = ShellConfig {
+            program: Some(profile.program.clone()),
+            cwd: None,
+            prompt: "$ ".into(),
+            style: crate::shell::PromptStyle::Plain,
+            aliases: Vec::new(),
+            prompt_info: Default::default(),
+            banner: String::new(),
+        };
+        let size = Size { cols: 80, rows: 24 };
+        let (a, b) = (hub.alloc_id(), hub.alloc_id());
+        // As in the app: each shell is up (its prompt drawn) before the next
+        // opens, and `a` closes while running.
+        let sa = hub.spawn(a, size, &cfg).expect("spawn a");
+        assert!(wait_for(|| sa.term.screen_text().contains('$')));
+        let sb = hub.spawn(b, size, &cfg).expect("spawn b");
+        assert!(wait_for(|| sb.term.screen_text().contains('$')));
+        hub.close(a);
+        std::thread::sleep(Duration::from_millis(500));
+        hub.write(b, b"ping -n 30 127.0.0.1\r").expect("write");
+        assert!(wait_for(|| sb.term.screen_text().contains("127.0.0.1")));
+        let live = [b].into();
+        let mut rows = Vec::new();
+        assert!(
+            wait_for(|| {
+                rows = crate::procs::rows(&hub.shells.lock(), &live);
+                rows.iter().any(|r| r.name.eq_ignore_ascii_case("ping.exe"))
+            }),
+            "ping never listed"
+        );
+        let ping = rows
+            .iter()
+            .find(|r| r.name.eq_ignore_ascii_case("ping.exe"))
+            .expect("ping");
+        let shells: Vec<_> = hub.shells.lock().iter().map(|s| (s.pane, s.pid)).collect();
+        hub.close_all();
+        assert_eq!(ping.pane, Some(b), "{rows:#?}\nshells {shells:?}");
+    }
+
     /// A real shell in a real PTY: typed bytes reach it, its output reaches the
     /// emulator (and the OSC 7 cwd report reaches the UI), and closing the pane
     /// ends the shell.
