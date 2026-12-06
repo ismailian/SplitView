@@ -55,3 +55,5 @@ New-Item -ItemType Directory -Force (Split-Path $json) | Out-Null
 # No BOM: serde_json rejects one.
 [IO.File]::WriteAllText($json, ($manifest | ConvertTo-Json) + "`n", (New-Object Text.UTF8Encoding $false))
 "wrote $json"
+# The site's downloads list (version, links, sizes, hashes) comes from here too.
+& "$PSScriptRoot\..\add-release-files.ps1" $setup
